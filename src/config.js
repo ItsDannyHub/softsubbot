@@ -99,6 +99,9 @@ export const DEFAULT_SETTINGS = {
   backColor: '&H78000000',
   chunkSize: 45,
   keepEnglishTrack: true,
+  includeDualSubtitle: true,
+  targetLang: 'fa', // fa | en | zh | ar | fr
+  targetLanguages: ['fa'],
   preferredResolution: '1080p',
   translationTone: 'colloquial', // colloquial | natural | formal
   audioCompatMode: 'copy', // copy (lossless) | aac-stereo (universal TV/Windows/mobile)

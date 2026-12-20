@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
+    "app": "node src/app-launcher.js",
     "serve": "node src/server.js",
     "cli": "node src/cli.js",
     "test": "node test/verify.js"

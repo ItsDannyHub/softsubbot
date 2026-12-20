@@ -23,6 +23,7 @@ import { searchMedia, resolveMediaContext } from './metadata/index.js';
 import { searchReleases } from './sources/index.js';
 import { inspectMedia } from './subtitles/inspector.js';
 import { searchExternalSubtitles } from './subtitles/finder.js';
+import { LANGUAGE_LIST } from './subtitles/languages.js';
 import { finalizeJobFromAgent, jobEvents, runFolderBatch, runPipelineJob } from './orchestrator.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -40,8 +41,14 @@ export function createApp() {
     res.json({
       ok: true,
       name: 'SoftSubBot',
+      languages: LANGUAGE_LIST,
       fonts: getAvailableFonts(),
     });
+  });
+
+  // Supported subtitle languages (fa, en, zh, ar, fr)
+  app.get('/api/languages', (_req, res) => {
+    res.json({ languages: LANGUAGE_LIST });
   });
 
   // Search Movies, TV Series, and Anime
@@ -213,6 +220,7 @@ export function createApp() {
     res.json({
       settings: getSettings(),
       fonts: getAvailableFonts(),
+      languages: LANGUAGE_LIST,
     });
   });
 

@@ -90,14 +90,24 @@
             <div class="field">
               <label>موتور ترجمه</label>
               <select id="direct-provider">
+                <option value="gemini">Gemini API (سریع و هوشمند)</option>
+                <option value="google">Google Translate (رایگان)</option>
                 <option value="agent">حالت ایجنت (Agent Mode — دقیق‌ترین)</option>
-                <option value="gemini">Gemini API</option>
                 <option value="openai">OpenAI API</option>
                 <option value="openrouter">OpenRouter</option>
                 <option value="deepseek">DeepSeek</option>
                 <option value="ollama">Ollama (مدل محلی)</option>
-                <option value="google">Google Translate (رایگان)</option>
               </select>
+            </div>
+            <div class="field">
+              <label>زبان‌های زیرنویس خروجی (انتخاب چندتایی از ۵ زبان)</label>
+              <div class="lang-checks" id="direct-langs">
+                <label class="lang-chip"><input type="checkbox" value="fa" checked /> فارسی (FA)</label>
+                <label class="lang-chip"><input type="checkbox" value="en" /> English (EN)</label>
+                <label class="lang-chip"><input type="checkbox" value="zh" /> 中文 (ZH)</label>
+                <label class="lang-chip"><input type="checkbox" value="ar" /> العربية (AR)</label>
+                <label class="lang-chip"><input type="checkbox" value="fr" /> Français (FR)</label>
+              </div>
             </div>
             <div class="field">
               <label>مسیر زیرنویس انگلیسی دستی (اختیاری - در صورت خالی بودن خودکار پیدا می‌شود)</label>
@@ -128,6 +138,16 @@
                 <option value="agent">حالت ایجنت (Agent Mode)</option>
                 <option value="ollama">Ollama (محلی)</option>
               </select>
+            </div>
+            <div class="field">
+              <label>زبان‌های زیرنویس خروجی</label>
+              <div class="lang-checks" id="folder-langs">
+                <label class="lang-chip"><input type="checkbox" value="fa" checked /> فارسی</label>
+                <label class="lang-chip"><input type="checkbox" value="en" /> EN</label>
+                <label class="lang-chip"><input type="checkbox" value="zh" /> 中文</label>
+                <label class="lang-chip"><input type="checkbox" value="ar" /> العربية</label>
+                <label class="lang-chip"><input type="checkbox" value="fr" /> FR</label>
+              </div>
             </div>
             <div class="field full actions">
               <button type="submit" class="btn primary">شروع پردازش کل پوشه (ساخت ۴ترکه با دوزبانه)</button>
@@ -179,6 +199,16 @@
             <div class="field">
               <label>ضخامت حاشیه مشکی (Outline)</label>
               <input id="set-outlineSize" type="number" step="0.2" min="0" max="8" value="3.2" />
+            </div>
+            <div class="field">
+              <label>زبان زیرنویس پیش‌فرض (۵ زبان برتر)</label>
+              <select id="set-targetLang">
+                <option value="fa">فارسی (Persian — RTL)</option>
+                <option value="en">English (انگلیسی — LTR)</option>
+                <option value="zh">中文 (Simplified Chinese — LTR)</option>
+                <option value="ar">العربية (Arabic — RTL)</option>
+                <option value="fr">Français (French — LTR)</option>
+              </select>
             </div>
             <div class="field">
               <label>لحن ترجمه</label>

@@ -150,6 +150,20 @@ async function fetchReleases() {
   }
 }
 
+const LANG_PREVIEW = {
+  fa: { dir: 'rtl', text: 'جایرو تنها هدفش نیست. ما تا نیمه‌شب به شهر می‌رسیم!' },
+  en: { dir: 'ltr', text: "Gyro isn't his only target. We'll reach the city before midnight!" },
+  zh: { dir: 'ltr', text: '杰洛并不是他唯一的目标。我们会在午夜前赶到城市！' },
+  ar: { dir: 'rtl', text: 'جايرو ليس هدفه الوحيد. سنصل إلى المدينة قبل منتصف الليل!' },
+  fr: { dir: 'ltr', text: "Gyro n'est pas sa seule cible. Nous atteindrons la ville avant minuit !" },
+};
+
+function getCheckedLanguages(containerId) {
+  const checked = Array.from(document.querySelectorAll(`#${containerId} input[type="checkbox"]:checked`))
+    .map((el) => el.value);
+  return checked.length > 0 ? checked : ['fa'];
+}
+
 // Direct / Local file submit
 document.getElementById('direct-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -160,6 +174,7 @@ document.getElementById('direct-form').addEventListener('submit', async (e) => {
     season: document.getElementById('direct-season').value ? Number(document.getElementById('direct-season').value) : null,
     episode: document.getElementById('direct-episode').value ? Number(document.getElementById('direct-episode').value) : null,
     provider: document.getElementById('direct-provider').value,
+    targetLanguages: getCheckedLanguages('direct-langs'),
     subtitlePath: document.getElementById('direct-sub').value.trim() || null,
   };
   await fetch('/api/jobs', {
@@ -178,6 +193,7 @@ document.getElementById('folder-form')?.addEventListener('submit', async (e) => 
     title: document.getElementById('folder-title').value.trim() || null,
     mediaType: 'tv',
     provider: document.getElementById('folder-provider').value,
+    targetLanguages: getCheckedLanguages('folder-langs'),
   };
   await fetch('/api/jobs/folder', {
     method: 'POST',
@@ -269,7 +285,7 @@ async function loadSettingsAndGlossary() {
   }
 
   const fields = [
-    'provider', 'fontFile', 'fontSize', 'outlineSize', 'translationTone', 'audioCompatMode', 'preferredResolution',
+    'provider', 'targetLang', 'fontFile', 'fontSize', 'outlineSize', 'translationTone', 'audioCompatMode', 'preferredResolution',
     'geminiApiKey', 'openaiApiKey', 'openrouterApiKey', 'deepseekApiKey', 'tmdbApiKey',
     'subdlApiKey', 'torznabUrl', 'torznabApiKey',
   ];
@@ -312,7 +328,11 @@ async function loadGlossaryTerms(mediaKey) {
 function updateSubtitlePreview() {
   const preview = document.getElementById('sub-preview-text');
   const fontFile = document.getElementById('set-fontFile').value || 'AradFD-SemiBold.ttf';
+  const targetLang = document.getElementById('set-targetLang')?.value || 'fa';
   const size = Number(document.getElementById('set-fontSize').value || 58);
+  const sample = LANG_PREVIEW[targetLang] || LANG_PREVIEW.fa;
+  preview.textContent = sample.text;
+  preview.dir = sample.dir;
   preview.style.fontSize = `${Math.round(size * 0.48)}px`;
   if (fontFile.includes('Bold') && !fontFile.includes('SemiBold')) preview.style.fontWeight = '700';
   else if (fontFile.includes('SemiBold')) preview.style.fontWeight = '600';
@@ -322,12 +342,13 @@ function updateSubtitlePreview() {
 
 document.getElementById('set-fontFile').addEventListener('change', updateSubtitlePreview);
 document.getElementById('set-fontSize').addEventListener('input', updateSubtitlePreview);
+document.getElementById('set-targetLang')?.addEventListener('change', updateSubtitlePreview);
 
 document.getElementById('settings-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const patch = {};
   const fields = [
-    'provider', 'fontFile', 'fontSize', 'outlineSize', 'translationTone', 'audioCompatMode', 'preferredResolution',
+    'provider', 'targetLang', 'fontFile', 'fontSize', 'outlineSize', 'translationTone', 'audioCompatMode', 'preferredResolution',
     'geminiApiKey', 'openaiApiKey', 'openrouterApiKey', 'deepseekApiKey', 'tmdbApiKey',
     'subdlApiKey', 'torznabUrl', 'torznabApiKey',
   ];

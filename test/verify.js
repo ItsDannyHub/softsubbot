@@ -10,6 +10,7 @@ import { prepareAgentJob, finalizeAgentJob } from '../src/translate/agentBridge.
 import { searchMedia } from '../src/metadata/index.js';
 import { createApp } from '../src/server.js';
 import { getGlossary, normalizeMediaKey } from '../src/db.js';
+import { LANGUAGE_LIST, processSubtitleText } from '../src/subtitles/languages.js';
 
 async function runTests() {
   console.log('1) Checking Arad v2.5.1 fonts...');
@@ -27,7 +28,14 @@ async function runTests() {
   assert.ok(sample.includes('۲۰۲۶'), `Missing Persian digits in: ${sample}`);
   assert.ok(sample.includes('؟'), `Missing Persian question mark in: ${sample}`);
   assert.ok(sample.startsWith('\u202B') && sample.endsWith('\u202C'), 'Missing RTL bidi wrapper');
-  console.log('   OK: Persian typography & RTL verified');
+  assert.equal(LANGUAGE_LIST.length, 5, 'Expected 5 supported languages (fa, en, zh, ar, fr)');
+  const arSample = processSubtitleText('مرحبا?', 'ar');
+  assert.ok(arSample.includes('؟') && arSample.startsWith('\u202B'), 'Arabic RTL failed');
+  const zhSample = processSubtitleText('你好，世界！', 'zh');
+  assert.equal(zhSample, '你好，世界！', 'Chinese LTR should remain unwrapped');
+  const frSample = processSubtitleText('Bonjour le monde !', 'fr');
+  assert.equal(frSample, 'Bonjour le monde !', 'French LTR should remain unwrapped');
+  console.log('   OK: 5-language typography & RTL/LTR verified (fa, en, zh, ar, fr)');
 
   console.log('3) Checking live metadata search (Movie + TV + Anime)...');
   const [movieHits, tvHits, animeHits] = await Promise.all([
@@ -140,9 +148,11 @@ async function runTests() {
     const { port } = server.address();
     const health = await (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
     assert.equal(health.ok, true);
+    const langs = await (await fetch(`http://127.0.0.1:${port}/api/languages`)).json();
+    assert.equal(langs.languages.length, 5, 'Expected 5 languages from /api/languages');
     const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
     assert.ok(html.includes('SoftSubBot'), 'Dashboard HTML failed to load');
-    console.log(`   OK: Web Dashboard & REST API verified on port ${port}`);
+    console.log(`   OK: Web Dashboard, /api/languages & REST API verified on port ${port}`);
   } finally {
     server.close();
   }

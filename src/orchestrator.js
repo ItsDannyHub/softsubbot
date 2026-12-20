@@ -8,7 +8,8 @@ import { downloadTorrent } from './sources/torrent.js';
 import { downloadDirect } from './sources/direct.js';
 import { inspectAndExtractEnglishSub } from './subtitles/inspector.js';
 import { findAndDownloadEnglishSub } from './subtitles/finder.js';
-import { buildDualAss, buildPersianAss, buildPersianSrt, parseSubtitleFile } from './subtitles/ass.js';
+import { buildDualAss, buildLocalizedAss, buildLocalizedSrt, parseSubtitleFile } from './subtitles/ass.js';
+import { getLanguageInfo, parseLanguageList } from './subtitles/languages.js';
 import { translateParsedSubtitles } from './translate/pipeline.js';
 import { finalizeAgentJob, prepareAgentJob } from './translate/agentBridge.js';
 import { muxSoftsubMkv } from './muxer.js';
@@ -43,9 +44,19 @@ export async function runPipelineJob({
   subtitlePath = null,
   provider = null,
   fontFile = null,
+  targetLang = null,
+  targetLanguages = null,
+  includeDualSubtitle = null,
 } = {}) {
   const settings = getSettings();
   const activeProvider = provider || settings.provider || 'agent';
+  const langs = parseLanguageList(
+    targetLanguages || targetLang || settings.targetLanguages || settings.targetLang || ['fa'],
+    ['fa']
+  );
+  const primaryLang = langs[0];
+  const primaryInfo = getLanguageInfo(primaryLang);
+  const wantDual = includeDualSubtitle ?? settings.includeDualSubtitle ?? true;
 
   const isMagnetOrTorrent =
     typeof input === 'string' && (/^magnet:/i.test(input) || /\.torrent(\?|$)/i.test(input));
@@ -219,59 +230,116 @@ export async function runPipelineJob({
     });
 
     const parsed = parseSubtitleFile(enSubPath);
-    const translatedMap = await translateParsedSubtitles(parsed, {
-      metadata,
-      provider: activeProvider,
-      onProgress: ({ completed, total, percent }) => {
-        const mapped = 65 + Math.round(percent * 0.25);
-        logJob(job.id, {
-          progress: mapped,
-          logMessage: `ترجمه: ${completed}/${total} خط (${percent}%)`,
-        });
-      },
-    });
-
-    // Stage 5: Build Arad-styled .fa.ass
     const outDir = settings.outputDir;
     fs.mkdirSync(outDir, { recursive: true });
     const baseName = videoPath
       ? path.basename(videoPath, path.extname(videoPath))
       : path.basename(enSubPath, path.extname(enSubPath)).replace(/\.en$/i, '');
 
-    const faAssPath = path.join(outDir, `${baseName}.fa.ass`);
-    const dualAssPath = path.join(outDir, `${baseName}.dual.ass`);
-    const faSrtPath = path.join(outDir, `${baseName}.fa.srt`);
-    const assContent = buildPersianAss(parsed, translatedMap, {
-      title: metadata.title || finalTitle,
-      fontFile: fontFile || settings.fontFile,
-    });
-    const dualContent = buildDualAss(parsed, translatedMap, {
-      title: `${metadata.title || finalTitle} (FA+EN)`,
-      fontFile: fontFile || settings.fontFile,
-    });
-    const srtContent = buildPersianSrt(parsed, translatedMap, {
-      fontFile: fontFile || settings.fontFile,
-    });
-    fs.writeFileSync(faAssPath, assContent, 'utf8');
-    fs.writeFileSync(dualAssPath, dualContent, 'utf8');
-    fs.writeFileSync(faSrtPath, srtContent, 'utf8');
+    const subtitleTracks = [];
+    let primaryAssPath = null;
+
+    for (let li = 0; li < langs.length; li++) {
+      const langCode = langs[li];
+      const lInfo = getLanguageInfo(langCode);
+      logJob(job.id, {
+        stage: 'translating',
+        progress: 65 + Math.round((li / langs.length) * 24),
+        logMessage: `شروع ترجمه (${lInfo.nativeName}) با ${activeProvider}...`,
+      });
+
+      const translatedMap = await translateParsedSubtitles(parsed, {
+        metadata,
+        provider: activeProvider,
+        targetLang: langCode,
+        onProgress: ({ completed, total, percent }) => {
+          const sliceStart = 65 + Math.round((li / langs.length) * 24);
+          const sliceSpan = Math.round(24 / langs.length);
+          const mapped = sliceStart + Math.round((percent / 100) * sliceSpan);
+          logJob(job.id, {
+            progress: mapped,
+            logMessage: `ترجمه (${lInfo.code.toUpperCase()}): ${completed}/${total} خط (${percent}%)`,
+          });
+        },
+      });
+
+      const assPath = path.join(outDir, `${baseName}.${langCode}.ass`);
+      const srtPath = path.join(outDir, `${baseName}.${langCode}.srt`);
+      const assContent = buildLocalizedAss(parsed, translatedMap, {
+        title: metadata.title || finalTitle,
+        targetLang: langCode,
+        fontFile: fontFile || settings.fontFile,
+      });
+      const srtContent = buildLocalizedSrt(parsed, translatedMap, {
+        targetLang: langCode,
+        fontFile: fontFile || settings.fontFile,
+      });
+      fs.writeFileSync(assPath, assContent, 'utf8');
+      fs.writeFileSync(srtPath, srtContent, 'utf8');
+
+      if (li === 0) primaryAssPath = assPath;
+
+      subtitleTracks.push({
+        path: assPath,
+        language: langCode,
+        title: langCode === 'fa' ? 'Persian (AradFD SemiBold)' : lInfo.name,
+        codec: 'ass',
+        isDefault: li === 0,
+      });
+
+      if (wantDual && langCode !== 'en') {
+        const dualSuffix = langs.length === 1 ? 'dual.ass' : `dual.${langCode}.ass`;
+        const dualPath = path.join(outDir, `${baseName}.${dualSuffix}`);
+        const dualContent = buildDualAss(parsed, translatedMap, {
+          title: `${metadata.title || finalTitle} (${langCode.toUpperCase()}+EN)`,
+          targetLang: langCode,
+          fontFile: fontFile || settings.fontFile,
+        });
+        fs.writeFileSync(dualPath, dualContent, 'utf8');
+        subtitleTracks.push({
+          path: dualPath,
+          language: langCode,
+          title: `Dual (${lInfo.name} + English)`,
+          codec: 'ass',
+          isDefault: false,
+        });
+      }
+
+      subtitleTracks.push({
+        path: srtPath,
+        language: langCode,
+        title: `${lInfo.name} (SRT - TV / Windows)`,
+        codec: 'srt',
+        isDefault: false,
+      });
+    }
+
+    if (settings.keepEnglishTrack && !langs.includes('en')) {
+      subtitleTracks.push({
+        path: enSubPath,
+        language: 'en',
+        title: 'English',
+        codec: /\.(ass|ssa)$/i.test(enSubPath) ? 'ass' : 'srt',
+        isDefault: false,
+      });
+    }
+
     logJob(job.id, {
-      faSubPath: faAssPath,
+      faSubPath: primaryAssPath,
       stage: 'muxing',
       progress: 92,
-      logMessage: `فایل‌های زیرنویس فارسی و دوزبانه ساخته شدند: ${path.basename(faAssPath)}`,
+      logMessage: `فایل‌های زیرنویس ساخته شدند (${langs.map((l) => l.toUpperCase()).join(', ')})`,
     });
 
     // Stage 6: Lossless MKV Softsub Muxing
     let outputPath = null;
     if (videoPath && fs.existsSync(videoPath)) {
-      const outMkvPath = path.join(outDir, `${baseName}.FA.mkv`);
+      const suffix = langs.length === 1 && primaryLang === 'fa' ? '.FA.mkv' : `.${langs.map((l) => l.toUpperCase()).join('-')}.mkv`;
+      const outMkvPath = path.join(outDir, `${baseName}${suffix}`);
       const muxRes = await muxSoftsubMkv({
         videoPath,
-        persianAssPath: faAssPath,
-        dualAssPath,
-        persianSrtPath: faSrtPath,
-        englishSubPath: settings.keepEnglishTrack ? enSubPath : null,
+        subtitleTracks,
+        targetLang: primaryLang,
         outputPath: outMkvPath,
         fontFile: fontFile || settings.fontFile,
       });
@@ -281,14 +349,14 @@ export async function runPipelineJob({
         status: 'completed',
         stage: 'done',
         progress: 100,
-        logMessage: `خروجی سافت‌ساب MKV آماده شد: ${path.basename(outputPath)} (فونت ${muxRes.fontAttached} ضمیمه شد)`,
+        logMessage: `خروجی سافت‌ساب MKV آماده شد: ${path.basename(outputPath)} (${primaryInfo.name} / ${subtitleTracks.length} ترک)`,
       });
     } else {
       logJob(job.id, {
         status: 'completed',
         stage: 'done',
         progress: 100,
-        logMessage: `زیرنویس فارسی آماده شد: ${path.basename(faAssPath)}`,
+        logMessage: `زیرنویس‌ها آماده شدند: ${path.basename(primaryAssPath)}`,
       });
     }
 
@@ -310,6 +378,9 @@ export async function runFolderBatch({
   imdbId = null,
   provider = null,
   fontFile = null,
+  targetLang = null,
+  targetLanguages = null,
+  includeDualSubtitle = null,
 } = {}) {
   if (!folderPath || !fs.existsSync(folderPath)) {
     throw new Error(`Folder not found: ${folderPath}`);
@@ -337,6 +408,9 @@ export async function runFolderBatch({
       imdbId,
       provider,
       fontFile,
+      targetLang,
+      targetLanguages,
+      includeDualSubtitle,
     });
     results.push(job);
   }

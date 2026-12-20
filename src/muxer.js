@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getFontInfo, getSettings } from './config.js';
 import { inspectMedia } from './subtitles/inspector.js';
+import { getLanguageInfo } from './subtitles/languages.js';
 
 function runFfmpeg(args) {
   return new Promise((resolve, reject) => {
@@ -31,52 +32,105 @@ function orderAudioStreams(audioStreams = [], preferOriginalAudio = true) {
 }
 
 /**
- * Losslessly mux original video + smart-ordered audio + 4 subtitle tracks:
- * Track 1 (default): Persian .ass (AradFD SemiBold)
- * Track 2: Dual Persian + English .ass
- * Track 3: Persian .srt (Smart TV / Windows Media Player / KMPlayer fallback)
- * Track 4: English subtitle
- * + embedded Arad .ttf font attachment.
+ * Losslessly mux original video + smart-ordered audio + arbitrary subtitle tracks
+ * (supports all 5 languages: fa/fas, en/eng, zh/zho, ar/ara, fr/fra) + embedded Arad .ttf font.
+ *
+ * Accepts either:
+ *  - `subtitleTracks`: [{ path, language, title, codec, isDefault }]
+ *  - Or legacy named props: `persianAssPath`, `dualAssPath`, `persianSrtPath`, `englishSubPath`
  */
 export async function muxSoftsubMkv({
   videoPath,
-  persianAssPath,
+  subtitleTracks = null,
+  persianAssPath = null,
   dualAssPath = null,
   persianSrtPath = null,
   englishSubPath = null,
+  targetLang = 'fa',
   outputPath,
   fontFile = null,
   audioCompatMode = null,
 }) {
   if (!fs.existsSync(videoPath)) throw new Error(`Video not found: ${videoPath}`);
-  if (!fs.existsSync(persianAssPath)) throw new Error(`Persian ASS not found: ${persianAssPath}`);
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const settings = getSettings();
   const fontInfo = getFontInfo(fontFile);
   const compatMode = audioCompatMode || settings.audioCompatMode || 'copy';
+  const primaryLang = getLanguageInfo(targetLang);
+
+  // Build normalized track list
+  let tracks = [];
+  if (Array.isArray(subtitleTracks) && subtitleTracks.length > 0) {
+    tracks = subtitleTracks
+      .filter((t) => t && t.path && fs.existsSync(t.path))
+      .map((t, idx) => {
+        const lInfo = getLanguageInfo(t.language || 'fa');
+        const extCodec = /\.(ass|ssa)$/i.test(t.path) ? 'ass' : 'srt';
+        return {
+          path: t.path,
+          language: lInfo.iso639_2,
+          title: t.title || lInfo.name,
+          codec: t.codec || extCodec,
+          isDefault: t.isDefault ?? idx === 0,
+        };
+      });
+  } else {
+    if (persianAssPath && fs.existsSync(persianAssPath)) {
+      tracks.push({
+        path: persianAssPath,
+        language: primaryLang.iso639_2,
+        title: primaryLang.code === 'fa' ? `Persian (${fontInfo.family})` : primaryLang.name,
+        codec: 'ass',
+        isDefault: true,
+      });
+    }
+    if (dualAssPath && fs.existsSync(dualAssPath)) {
+      tracks.push({
+        path: dualAssPath,
+        language: primaryLang.iso639_2,
+        title: `Dual (${primaryLang.name} + English)`,
+        codec: 'ass',
+        isDefault: false,
+      });
+    }
+    if (persianSrtPath && fs.existsSync(persianSrtPath)) {
+      tracks.push({
+        path: persianSrtPath,
+        language: primaryLang.iso639_2,
+        title: `${primaryLang.name} (SRT - TV / Windows)`,
+        codec: 'srt',
+        isDefault: tracks.length === 0,
+      });
+    }
+    if (englishSubPath && fs.existsSync(englishSubPath)) {
+      const isEngAss = /\.(ass|ssa)$/i.test(englishSubPath);
+      tracks.push({
+        path: englishSubPath,
+        language: 'eng',
+        title: 'English',
+        codec: isEngAss ? 'ass' : 'srt',
+        isDefault: false,
+      });
+    }
+  }
+
+  if (tracks.length === 0) {
+    throw new Error('No valid subtitle tracks found to mux');
+  }
 
   const sourceInfo = await inspectMedia(videoPath);
   const orderedAudio = orderAudioStreams(sourceInfo.audioStreams, settings.preferOriginalAudio !== false);
 
-  const args = ['-y', '-i', videoPath, '-i', persianAssPath];
-  const hasDualAss = Boolean(dualAssPath && fs.existsSync(dualAssPath));
-  const hasPersianSrt = Boolean(persianSrtPath && fs.existsSync(persianSrtPath));
-  const hasEnglish = Boolean(englishSubPath && fs.existsSync(englishSubPath));
+  const args = ['-y', '-i', videoPath];
+  for (const t of tracks) {
+    args.push('-i', t.path);
+  }
 
-  let inputIdx = 2;
-  const dualInputIdx = hasDualAss ? inputIdx++ : null;
-  const srtInputIdx = hasPersianSrt ? inputIdx++ : null;
-  const engInputIdx = hasEnglish ? inputIdx++ : null;
-
-  if (hasDualAss) args.push('-i', dualAssPath);
-  if (hasPersianSrt) args.push('-i', persianSrtPath);
-  if (hasEnglish) args.push('-i', englishSubPath);
-
-  // Map primary video stream (skips MJPEG cover art!)
+  // Map primary video stream (skips MJPEG cover art)
   args.push('-map', '0:v:0');
 
-  // Map audio streams in smart priority order (eng/jpn first & default!)
+  // Map audio streams in smart priority order (eng/jpn first & default)
   if (orderedAudio.length > 0) {
     for (const a of orderedAudio) {
       args.push('-map', `0:${a.index}`);
@@ -86,10 +140,9 @@ export async function muxSoftsubMkv({
   }
 
   // Map subtitle tracks in order
-  args.push('-map', '1:0');
-  if (hasDualAss) args.push('-map', `${dualInputIdx}:0`);
-  if (hasPersianSrt) args.push('-map', `${srtInputIdx}:0`);
-  if (hasEnglish) args.push('-map', `${engInputIdx}:0`);
+  tracks.forEach((_, idx) => {
+    args.push('-map', `${idx + 1}:0`);
+  });
 
   // Lossless video copy
   args.push('-c:v', 'copy');
@@ -108,49 +161,15 @@ export async function muxSoftsubMkv({
     });
   }
 
-  let subOutIdx = 0;
-
-  // Track 1 (default): Persian ASS with embedded Arad font
-  args.push(
-    `-c:s:${subOutIdx}`, 'ass',
-    `-metadata:s:s:${subOutIdx}`, 'language=fas',
-    `-metadata:s:s:${subOutIdx}`, `title=Persian (${fontInfo.family})`,
-    `-disposition:s:${subOutIdx}`, 'default'
-  );
-  subOutIdx++;
-
-  // Track 2: Dual Persian + English ASS
-  if (hasDualAss) {
+  // Per-track subtitle codecs & metadata
+  tracks.forEach((t, idx) => {
     args.push(
-      `-c:s:${subOutIdx}`, 'ass',
-      `-metadata:s:s:${subOutIdx}`, 'language=fas',
-      `-metadata:s:s:${subOutIdx}`, 'title=Dual (Persian + English)',
-      `-disposition:s:${subOutIdx}`, '0'
+      `-c:s:${idx}`, t.codec,
+      `-metadata:s:s:${idx}`, `language=${t.language}`,
+      `-metadata:s:s:${idx}`, `title=${t.title}`,
+      `-disposition:s:${idx}`, t.isDefault ? 'default' : '0'
     );
-    subOutIdx++;
-  }
-
-  // Track 3: Persian SRT (Universal fallback for Smart TVs, Windows Media Player, KMPlayer)
-  if (hasPersianSrt) {
-    args.push(
-      `-c:s:${subOutIdx}`, 'srt',
-      `-metadata:s:s:${subOutIdx}`, 'language=fas',
-      `-metadata:s:s:${subOutIdx}`, 'title=Persian (SRT - TV / Windows)',
-      `-disposition:s:${subOutIdx}`, '0'
-    );
-    subOutIdx++;
-  }
-
-  // Track 4: Original English subtitle
-  if (hasEnglish) {
-    const isEngAss = /\.(ass|ssa)$/i.test(englishSubPath);
-    args.push(
-      `-c:s:${subOutIdx}`, isEngAss ? 'ass' : 'srt',
-      `-metadata:s:s:${subOutIdx}`, 'language=eng',
-      `-metadata:s:s:${subOutIdx}`, 'title=English',
-      `-disposition:s:${subOutIdx}`, '0'
-    );
-  }
+  });
 
   // Attach Arad TTF font directly inside MKV so players render it without OS installation
   if (fontInfo.exists && fs.existsSync(fontInfo.path)) {

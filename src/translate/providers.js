@@ -1,4 +1,5 @@
 import { getSettings } from '../config.js';
+import { getLanguageInfo } from '../subtitles/languages.js';
 
 function extractJsonObject(raw) {
   const text = String(raw || '').trim();
@@ -96,12 +97,14 @@ async function callOllama({ ollamaUrl, model, systemPrompt, userPrompt }) {
   return extractJsonObject(data?.message?.content || '');
 }
 
-async function callGoogleTranslateBatch(events) {
+async function callGoogleTranslateBatch(events, targetLang = 'fa') {
+  const lang = getLanguageInfo(targetLang);
+  const tl = lang.googleCode || 'fa';
   const translations = {};
   // Translate in small joined batches using a unique delimiter
   const sep = '\n@@@LINE_BREAK@@@\n';
   const joined = events.map((e) => e.plainText.replace(/\n/g, ' \\n ')).join(sep);
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fa&dt=t&q=${encodeURIComponent(joined)}`;
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(joined)}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`Google Translate HTTP ${res.status}`);
   const data = await res.json();
@@ -117,7 +120,7 @@ async function callGoogleTranslateBatch(events) {
 
   // Fallback line-by-line if separator was altered
   for (const e of events) {
-    const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fa&dt=t&q=${encodeURIComponent(e.plainText)}`;
+    const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(e.plainText)}`;
     const r = await fetch(u, { signal: AbortSignal.timeout(15000) });
     if (r.ok) {
       const d = await r.json();
@@ -134,6 +137,7 @@ export async function translateChunkWithProvider({
   systemPrompt,
   userPrompt,
   chunkEvents,
+  targetLang = 'fa',
 }) {
   const settings = getSettings();
   const active = provider || settings.provider || 'gemini';
@@ -182,7 +186,7 @@ export async function translateChunkWithProvider({
         userPrompt,
       });
     case 'google':
-      return callGoogleTranslateBatch(chunkEvents);
+      return callGoogleTranslateBatch(chunkEvents, targetLang);
     default:
       throw new Error(`Unsupported provider: ${active}`);
   }

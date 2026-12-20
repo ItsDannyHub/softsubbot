@@ -1,4 +1,7 @@
-export function buildSystemPrompt({ metadata = {}, glossary = [], tone = 'natural' } = {}) {
+import { getLanguageInfo } from '../subtitles/languages.js';
+
+export function buildSystemPrompt({ metadata = {}, glossary = [], tone = 'colloquial', targetLang = 'fa' } = {}) {
+  const lang = getLanguageInfo(targetLang);
   const mediaLabel =
     metadata.mediaType === 'tv'
       ? 'TV Series'
@@ -6,12 +9,22 @@ export function buildSystemPrompt({ metadata = {}, glossary = [], tone = 'natura
         ? 'Anime'
         : 'Movie';
 
-  const toneGuide =
-    tone === 'formal'
-      ? 'Use polished, literary/formal Persian unless a character is clearly using slang.'
-      : tone === 'colloquial'
-        ? 'Use natural everyday spoken Iranian Persian (محاوره‌ای روان و سینمایی) fitting live dialogue.'
-        : 'Use natural, cinematic Iranian Persian — match each character’s register (formal for narrators, elders, officials, period drama; conversational/natural for casual dialogue).';
+  let toneGuide;
+  if (lang.code === 'fa') {
+    toneGuide =
+      tone === 'formal'
+        ? 'Use polished, literary/formal Persian unless a character is clearly using slang.'
+        : tone === 'colloquial'
+          ? 'Use natural everyday spoken Iranian Persian (محاوره‌ای روان، خوانا و غیرکتابی) fitting live dialogue.'
+          : 'Use natural, cinematic Iranian Persian — match each character’s register (formal for narrators, elders, officials, period drama; conversational/natural for casual dialogue).';
+  } else {
+    toneGuide =
+      tone === 'formal'
+        ? `Use polished, formal ${lang.promptName} unless a character clearly uses slang.`
+        : tone === 'colloquial'
+          ? `Use natural, conversational, everyday spoken ${lang.promptName} suitable for live dialogue.`
+          : `Use natural, cinematic ${lang.promptName} — match each character’s register and tone.`;
+  }
 
   const charLines = (metadata.characters || [])
     .slice(0, 15)
@@ -23,7 +36,7 @@ export function buildSystemPrompt({ metadata = {}, glossary = [], tone = 'natura
     .map((g) => `- "${g.source_term}" => "${g.target_term}"${g.notes ? ` (${g.notes})` : ''}`)
     .join('\n');
 
-  return `You are an elite Persian (Farsi) subtitle translator for movies, TV series, and anime.
+  return `You are an elite ${lang.promptName} subtitle translator for movies, TV series, and anime.
 
 MEDIA CONTEXT:
 - Title: ${metadata.title || 'Unknown'} (${mediaLabel}${metadata.year ? `, ${metadata.year}` : ''})
@@ -38,18 +51,19 @@ TRANSLATION RULES:
 1. ${toneGuide}
 2. Preserve exact meaning, emotional nuance, humor, idioms, and speaker tone. Never produce stiff literal word-for-word machine translations.
 3. Keep subtitle lines concise and easy to read on screen. Preserve line breaks (\\n) where helpful for two-speaker lines (starting with -).
-4. Use proper Persian characters (ی / ک) and half-space ZWNJ (می‌روم، کتاب‌ها).
+4. ${lang.promptRules}
 5. Keep character names, places, and recurring terms 100% consistent with the glossary and across the whole episode/movie.
-6. For on-screen signs/titles (marked isSign: true), translate concisely like a clean Persian title/label.
+6. For on-screen signs/titles (marked isSign: true), translate concisely like a clean ${lang.name} title/label.
 7. Return ONLY valid JSON matching:
 {
-  "translations": { "<id>": "<Persian translation>" },
-  "new_glossary": [ { "source": "English Name/Term", "target": "معادل فارسی", "category": "character|place|term" } ]
+  "translations": { "<id>": "<${lang.name} translation>" },
+  "new_glossary": [ { "source": "Source Name/Term", "target": "${lang.name} equivalent", "category": "character|place|term" } ]
 }
 Do not omit any ID. Do not wrap in markdown commentary outside the JSON.`;
 }
 
-export function buildChunkUserPrompt(chunkEvents, prevContextEvents = []) {
+export function buildChunkUserPrompt(chunkEvents, prevContextEvents = [], targetLang = 'fa') {
+  const lang = getLanguageInfo(targetLang);
   const prevBlock = prevContextEvents.length
     ? `PREVIOUS LINES (for context only, do NOT translate these again):\n${prevContextEvents
         .map((e) => `[${e.id}] ${e.plainText}`)
@@ -63,5 +77,5 @@ export function buildChunkUserPrompt(chunkEvents, prevContextEvents = []) {
     ...(e.actor ? { speaker: e.actor } : {}),
   }));
 
-  return `${prevBlock}TRANSLATE THESE SUBTITLE LINES TO PERSIAN:\n${JSON.stringify(payload, null, 2)}`;
+  return `${prevBlock}TRANSLATE THESE SUBTITLE LINES TO ${lang.promptName.toUpperCase()}:\n${JSON.stringify(payload, null, 2)}`;
 }

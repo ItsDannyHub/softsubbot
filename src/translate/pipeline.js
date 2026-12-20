@@ -6,6 +6,7 @@ import {
   saveTranslationMemory,
   upsertGlossaryBatch,
 } from '../db.js';
+import { normalizeLanguageCode } from '../subtitles/languages.js';
 import { buildChunkUserPrompt, buildSystemPrompt } from './prompt.js';
 import { translateChunkWithProvider } from './providers.js';
 
@@ -14,14 +15,18 @@ export async function translateParsedSubtitles(
   {
     metadata = {},
     provider = null,
+    targetLang = 'fa',
     chunkSize = null,
     onProgress = null,
   } = {}
 ) {
   const settings = getSettings();
   const activeProvider = provider || settings.provider;
+  const langCode = normalizeLanguageCode(targetLang || settings.targetLang || 'fa');
   const size = Number(chunkSize || settings.chunkSize || 45);
-  const mediaKey = normalizeMediaKey(metadata.title || 'untitled', metadata.mediaType || 'movie');
+  const baseKey = normalizeMediaKey(metadata.title || 'untitled', metadata.mediaType || 'movie');
+  // Keep legacy key for Persian ('fa') so existing glossaries/TM continue working
+  const mediaKey = langCode === 'fa' ? baseKey : `${baseKey}:${langCode}`;
 
   const translatedMap = new Map();
   const toTranslate = [];
@@ -52,8 +57,9 @@ export async function translateParsedSubtitles(
       metadata,
       glossary,
       tone: settings.translationTone,
+      targetLang: langCode,
     });
-    const userPrompt = buildChunkUserPrompt(chunk, prevContext);
+    const userPrompt = buildChunkUserPrompt(chunk, prevContext, langCode);
 
     let result = null;
     let lastErr = null;
@@ -64,6 +70,7 @@ export async function translateParsedSubtitles(
           systemPrompt,
           userPrompt,
           chunkEvents: chunk,
+          targetLang: langCode,
         });
         break;
       } catch (err) {

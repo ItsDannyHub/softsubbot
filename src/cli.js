@@ -44,8 +44,9 @@ Usage:
   node src/cli.js download <magnet-or-url> [--id jobId]
   node src/cli.js inspect <videoPath>
   node src/cli.js find-sub --title <title> [--imdb tt...] [--type movie|tv|anime] [--season N] [--episode N] [--out dir]
-  node src/cli.js process <localVideo|magnet|url> [--title ...] [--type movie|tv|anime] [--season N] [--episode N] [--sub en.srt] [--provider agent|gemini|openai|openrouter|deepseek|ollama|google] [--font AradFD-SemiBold.ttf]
-  node src/cli.js process-folder <folderPath> [--title ...] [--type tv|anime|movie] [--imdb tt...] [--provider gemini|google|agent] [--font AradFD-SemiBold.ttf]
+  node src/cli.js process <localVideo|magnet|url> [--title ...] [--type movie|tv|anime] [--season N] [--episode N] [--sub en.srt] [--lang fa|en|zh|ar|fr] [--langs fa,ar,fr] [--provider agent|gemini|openai|openrouter|deepseek|ollama|google] [--font AradFD-SemiBold.ttf]
+  node src/cli.js process-folder <folderPath> [--title ...] [--type tv|anime|movie] [--imdb tt...] [--lang fa|en|zh|ar|fr] [--langs fa,ar,fr] [--provider gemini|google|agent] [--font AradFD-SemiBold.ttf]
+  node src/cli.js app [--port 3456]
   node src/cli.js agent-prepare <videoOrSubPath> [--title ...] [--type movie|tv|anime] [--season N] [--episode N] [--sub en.srt]
   node src/cli.js agent-finalize <translation_job.json> [--done translation_done.json] [--font AradFD-SemiBold.ttf]
   node src/cli.js mux <videoPath> <fa.ass> [--en en.srt] [--out output.FA.mkv] [--font AradFD-SemiBold.ttf]
@@ -143,6 +144,8 @@ async function main() {
         subtitlePath: flags.sub || null,
         provider: flags.provider || null,
         fontFile: flags.font || null,
+        targetLang: flags.lang || null,
+        targetLanguages: flags.langs || null,
       });
       console.log(JSON.stringify(job, null, 2));
       break;
@@ -158,8 +161,16 @@ async function main() {
         imdbId: flags.imdb || null,
         provider: flags.provider || null,
         fontFile: flags.font || null,
+        targetLang: flags.lang || null,
+        targetLanguages: flags.langs || null,
       });
       console.log(JSON.stringify(jobs, null, 2));
+      break;
+    }
+
+    case 'app': {
+      const { launchStandaloneApp } = await import('./app-launcher.js');
+      await launchStandaloneApp(flags.port ? Number(flags.port) : undefined);
       break;
     }
 
