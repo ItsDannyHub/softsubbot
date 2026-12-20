@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SoftSubBot — استودیو دانلود و سافت‌ساب فارسی فیلم، سریال و انیمه</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo-dot"></div>
+        <div>
+          <h1>SoftSubBot</h1>
+          <p class="subtitle">دانلودر، زیرنویس‌یاب و سافت‌ساب فارسی فیلم، سریال و انیمه با فونت آراد</p>
+        </div>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="search">جستجو و دانلود</button>
+        <button class="tab" data-tab="direct">فایل محلی / لینک</button>
+        <button class="tab" data-tab="jobs">صف پردازش <span id="jobs-badge" class="badge">0</span></button>
+        <button class="tab" data-tab="settings">تنظیمات و واژه‌نامه</button>
+      </nav>
+    </header>
+
+    <main class="content">
+      <!-- TAB 1: SEARCH & DOWNLOAD -->
+      <section id="tab-search" class="panel active">
+        <div class="card">
+          <h2>جستجوی فیلم، سریال و انیمه</h2>
+          <form id="search-form" class="search-bar">
+            <input id="search-input" type="text" placeholder="نام فیلم، سریال یا انیمه (مثلاً Inception یا Breaking Bad یا JoJo)..." required />
+            <select id="search-type">
+              <option value="all">همه (فیلم، سریال، انیمه)</option>
+              <option value="movie">فیلم سینمایی</option>
+              <option value="tv">سریال</option>
+              <option value="anime">انیمه</option>
+            </select>
+            <button type="submit" class="btn primary">جستجو</button>
+          </form>
+          <div id="search-results" class="media-grid"></div>
+        </div>
+
+        <div id="release-panel" class="card hidden">
+          <div class="panel-header">
+            <div>
+              <h3 id="selected-media-title">انتخاب نسخه</h3>
+              <p id="selected-media-meta" class="muted"></p>
+            </div>
+            <div class="episode-inputs" id="episode-controls">
+              <label>فصل <input id="rel-season" type="number" min="1" value="1" /></label>
+              <label>قسمت <input id="rel-episode" type="number" min="1" value="1" /></label>
+              <button id="btn-fetch-releases" class="btn secondary">یافتن نسخه‌ها</button>
+            </div>
+          </div>
+          <div id="release-list" class="release-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: LOCAL FILE / DIRECT LINK / MAGNET -->
+      <section id="tab-direct" class="panel">
+        <div class="card">
+          <h2>پردازش فایل محلی، مگنت یا لینک مستقیم</h2>
+          <form id="direct-form" class="form-grid">
+            <div class="field full">
+              <label>مسیر فایل ویدیویی روی سیستم، لینک Magnet، فایل .torrent یا لینک مستقیم MP4/MKV/M3U8</label>
+              <input id="direct-input" type="text" placeholder="مثلاً C:\Movies\Inception.2010.1080p.mkv یا magnet:?xt=urn:btih:..." required />
+            </div>
+            <div class="field">
+              <label>عنوان (اختیاری - تشخیص خودکار از نام فایل)</label>
+              <input id="direct-title" type="text" placeholder="مثلاً Inception" />
+            </div>
+            <div class="field">
+              <label>نوع اثر</label>
+              <select id="direct-type">
+                <option value="movie">فیلم سینمایی</option>
+                <option value="tv">سریال</option>
+                <option value="anime">انیمه</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>فصل (برای سریال/انیمه)</label>
+              <input id="direct-season" type="number" min="1" placeholder="اختیاری" />
+            </div>
+            <div class="field">
+              <label>قسمت (برای سریال/انیمه)</label>
+              <input id="direct-episode" type="number" min="1" placeholder="اختیاری" />
+            </div>
+            <div class="field">
+              <label>موتور ترجمه</label>
+              <select id="direct-provider">
+                <option value="agent">حالت ایجنت (Agent Mode — دقیق‌ترین)</option>
+                <option value="gemini">Gemini API</option>
+                <option value="openai">OpenAI API</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="ollama">Ollama (مدل محلی)</option>
+                <option value="google">Google Translate (رایگان)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>مسیر زیرنویس انگلیسی دستی (اختیاری - در صورت خالی بودن خودکار پیدا می‌شود)</label>
+              <input id="direct-sub" type="text" placeholder="اختیاری: C:\Movies\Inception.en.srt" />
+            </div>
+            <div class="field full actions">
+              <button type="submit" class="btn primary">شروع پردازش و ساخت سافت‌ساب فارسی</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>پردازش یکجای کل یک فصل (پوشه کامل)</h2>
+          <form id="folder-form" class="form-grid">
+            <div class="field full">
+              <label>مسیر پوشه حاوی همه قسمت‌های یک فصل (مثلاً C:\Users\dani\Downloads\Video)</label>
+              <input id="folder-path" type="text" placeholder="C:\Users\dani\Downloads\Video" required />
+            </div>
+            <div class="field">
+              <label>نام سریال یا انیمه (اختیاری)</label>
+              <input id="folder-title" type="text" placeholder="مثلاً Severance یا Get Jiro" />
+            </div>
+            <div class="field">
+              <label>موتور ترجمه</label>
+              <select id="folder-provider">
+                <option value="gemini">Gemini API (محاوره‌ای و سریع)</option>
+                <option value="google">Google Translate (رایگان)</option>
+                <option value="agent">حالت ایجنت (Agent Mode)</option>
+                <option value="ollama">Ollama (محلی)</option>
+              </select>
+            </div>
+            <div class="field full actions">
+              <button type="submit" class="btn primary">شروع پردازش کل پوشه (ساخت ۴ترکه با دوزبانه)</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 3: JOBS QUEUE -->
+      <section id="tab-jobs" class="panel">
+        <div class="card">
+          <div class="panel-header">
+            <h2>صف پردازش‌ها</h2>
+            <button id="btn-refresh-jobs" class="btn secondary">بروزرسانی</button>
+          </div>
+          <div id="jobs-list" class="jobs-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SETTINGS & GLOSSARY -->
+      <section id="tab-settings" class="panel">
+        <div class="card">
+          <h2>پیش‌نمایش زنده زیرنویس با فونت آراد</h2>
+          <div class="sub-preview-box">
+            <div id="sub-preview-text" class="sub-preview-text">جایرو تنها هدفش نیست. ما تا نیمه‌شب به شهر می‌رسیم!</div>
+          </div>
+
+          <form id="settings-form" class="form-grid">
+            <div class="field">
+              <label>موتور ترجمه پیش‌فرض</label>
+              <select id="set-provider">
+                <option value="agent">حالت ایجنت (Agent Mode)</option>
+                <option value="gemini">Gemini API</option>
+                <option value="openai">OpenAI</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="ollama">Ollama (محلی)</option>
+                <option value="google">Google Translate</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>فونت آراد (ضمیمه‌شونده در MKV)</label>
+              <select id="set-fontFile"></select>
+            </div>
+            <div class="field">
+              <label>اندازه فونت (در 1080p)</label>
+              <input id="set-fontSize" type="number" min="32" max="90" value="58" />
+            </div>
+            <div class="field">
+              <label>ضخامت حاشیه مشکی (Outline)</label>
+              <input id="set-outlineSize" type="number" step="0.2" min="0" max="8" value="3.2" />
+            </div>
+            <div class="field">
+              <label>لحن ترجمه</label>
+              <select id="set-translationTone">
+                <option value="colloquial">محاوره‌ای روان و خوانا (پیشنهادی)</option>
+                <option value="natural">طبیعی و سینمایی (تطبیق با شخصیت)</option>
+                <option value="formal">رسمی / ادبی</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>حالت صدا در خروجی MKV</label>
+              <select id="set-audioCompatMode">
+                <option value="copy">کپی اصلی بدون افت کیفیت (پیشنهادی + اولویت صدای اصلی)</option>
+                <option value="aac-stereo">تبدیل به AAC استریو همگانی (برای تلویزیون و پلیرهای قدیمی)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>کیفیت پیش‌فرض</label>
+              <select id="set-preferredResolution">
+                <option value="1080p">1080p</option>
+                <option value="720p">720p</option>
+                <option value="2160p">4K (2160p)</option>
+              </select>
+            </div>
+
+            <div class="field"><label>Gemini API Key</label><input id="set-geminiApiKey" type="password" placeholder="اختیاری" /></div>
+            <div class="field"><label>OpenAI API Key</label><input id="set-openaiApiKey" type="password" placeholder="اختیاری" /></div>
+            <div class="field"><label>OpenRouter API Key</label><input id="set-openrouterApiKey" type="password" placeholder="اختیاری" /></div>
+            <div class="field"><label>DeepSeek API Key</label><input id="set-deepseekApiKey" type="password" placeholder="اختیاری" /></div>
+            <div class="field"><label>TMDB API Key (اطلاعات فیلم و سریال)</label><input id="set-tmdbApiKey" type="password" placeholder="اختیاری" /></div>
+            <div class="field"><label>OpenSubtitles / SubDL API Key</label><input id="set-subdlApiKey" type="password" placeholder="SubDL Key (اختیاری)" /></div>
+            <div class="field"><label>Torznab / Jackett / Prowlarr URL</label><input id="set-torznabUrl" type="text" placeholder="http://127.0.0.1:9117/api/v2.0/indexers/all/results/torznab/" /></div>
+            <div class="field"><label>Torznab API Key</label><input id="set-torznabApiKey" type="password" placeholder="اختیاری" /></div>
+
+            <div class="field full actions">
+              <button type="submit" class="btn primary">ذخیره تنظیمات</button>
+              <span id="settings-status" class="muted"></span>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>واژه‌نامه اختصاصی آثار (SQLite Glossary)</h2>
+          <div id="glossary-keys" class="glossary-keys"></div>
+          <div id="glossary-terms" class="glossary-terms"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
